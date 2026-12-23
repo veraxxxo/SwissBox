@@ -2466,7 +2466,7 @@ internal class MainForm : Form
     private readonly List<string> _selfUpdateAlts = new List<string>();
 
     // Схема KingVPN: статический latest.json на зеркалах CDN (не GitHub Releases).
-    private static readonly string[] UpdateMirrors =
+    private static string[] UpdateMirrors =
     {
         "https://veraxo.duckdns.org:4443",
         "http://sl1m3r.beget.tech/kingvpn",
@@ -4005,13 +4005,14 @@ internal class MainForm : Form
     {
         Uri u;
         if (!Uri.TryCreate(url, UriKind.Absolute, out u)) return false;
-        if (string.Equals(u.Scheme, "https", StringComparison.OrdinalIgnoreCase))
+        foreach (var m in UpdateMirrors)
         {
-            foreach (var m in UpdateMirrors)
-            {
-                if (!m.StartsWith("https:", StringComparison.OrdinalIgnoreCase)) continue;
-                if (string.Equals(u.Host, new Uri(m).Host, StringComparison.OrdinalIgnoreCase)) return true;
-            }
+            Uri mb;
+            if (!Uri.TryCreate(m, UriKind.Absolute, out mb)) continue;
+            if (!string.Equals(u.Scheme, mb.Scheme, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!string.Equals(u.Host, mb.Host, StringComparison.OrdinalIgnoreCase)) continue;
+            if (u.Port != mb.Port) continue;
+            return true;
         }
         return false;
     }
@@ -4033,9 +4034,7 @@ internal class MainForm : Form
                 req.Timeout = 12000;
                 using (var resp = (HttpWebResponse)req.GetResponse())
                 using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
-                    json = sr.ReadToEnd();
-
-                string ver = ExtractJsonString(json, "version");
+                    json = sr.ReadToEnd();        string ver = ExtractJsonString(json, "version");
                 string link = ExtractJsonString(json, "url");
                 string sha = ExtractJsonString(json, "sha256");
                 string notes = ExtractJsonString(json, "notes");
@@ -4094,8 +4093,7 @@ internal class MainForm : Form
         System.Threading.ThreadPool.QueueUserWorkItem(delegate
         {
             try
-            {
-                string currentExe = Process.GetCurrentProcess().MainModule.FileName;
+            {                string currentExe = Process.GetCurrentProcess().MainModule.FileName;
                 string tempExe = Path.Combine(Path.GetTempPath(), "SwissBox_update_" + Guid.NewGuid().ToString("N") + ".exe");
 
                 ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
