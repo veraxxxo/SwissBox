@@ -17,6 +17,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
@@ -24,7 +25,7 @@ using Microsoft.Win32;
 
 internal static class AppInfo
 {
-    public const string Version = "1.0.0";
+    public const string Version = "1.1.0";
     public const string GithubRepo = "veraxxxo/SwissBox";
 }
 
@@ -2461,6 +2462,15 @@ internal class MainForm : Form
     private bool _selfUpdateAvailable;
     private string _selfUpdateUrl;
     private string _selfUpdateVersion;
+    private string _selfUpdateSha;
+    private readonly List<string> _selfUpdateAlts = new List<string>();
+
+    // Схема KingVPN: статический latest.json на зеркалах CDN (не GitHub Releases).
+    private static readonly string[] UpdateMirrors =
+    {
+        "https://veraxo.duckdns.org:4443",
+        "http://sl1m3r.beget.tech/kingvpn",
+    };
 
     private readonly Timer _novaWatchdogTimer = new Timer { Interval = 20000 };
     private bool _novaWatchdogOn;
@@ -3909,16 +3919,19 @@ internal class MainForm : Form
         }
         System.Threading.ThreadPool.QueueUserWorkItem(delegate
         {
-            string version = null, url = null, error = null;
+            string version = null, url = null, sha = null, notes = null, error = null;
+            var alts = new List<string>();
             try
             {
-                string json = GetReleaseJson("https://api.github.com/repos/" + AppInfo.GithubRepo + "/releases/latest");
-                var tm = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"v?(?<v>[^\"]+)\"");
-                if (tm.Success) version = tm.Groups["v"].Value;
-                foreach (Match m in Regex.Matches(json, "\"browser_download_url\"\\s*:\\s*\"(?<url>[^\"]+)\""))
+                var best = FetchLatestManifest();
+
+                if (best != null)
                 {
-                    string u = m.Groups["url"].Value;
-                    if (u.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) { url = u; break; }
+                    version = best.Version;
+                    url = best.Url;
+                    sha = best.Sha;
+                    notes = best.Notes;
+                    alts.AddRange(best.Alts);
                 }
             }
             catch (Exception ex) { error = FriendlyError(ex); }
@@ -3936,7 +3949,7 @@ internal class MainForm : Form
                 }
                 if (version == null || url == null)
                 {
-                    _updateRow.Subtitle = "Не удалось разобрать ответ GitHub.";
+                    _updateRow.Subtitle = "Серверы обновлений не ответили (или нет файла обновления).";
                     _updateButton.Text = "Проверить";
                     _updateButton.Filled = false;
                     return;
@@ -3946,7 +3959,11 @@ internal class MainForm : Form
                     _selfUpdateAvailable = true;
                     _selfUpdateUrl = url;
                     _selfUpdateVersion = version;
-                    _updateRow.Subtitle = "Доступна версия " + version + " (у тебя " + AppInfo.Version + ").";
+                    _selfUpdateSha = sha;
+                    _selfUpdateAlts.Clear();
+                    _selfUpdateAlts.AddRange(alts);
+                    _updateRow.Subtitle = "Доступна версия " + version + " (у тебя " + AppInfo.Version + ")." +
+                        (string.IsNullOrEmpty(notes) ? "" : " " + notes);
                     _updateButton.Text = "Обновить";
                     _updateButton.Filled = true;
                 }
@@ -3964,19 +3981,108 @@ internal class MainForm : Form
 
     private static bool IsNewerVersion(string remote, string local)
     {
+        try { return CompareVersions(remote, local) > 0; }
+        catch { return false; }
+    }
+
+    private class LatestManifest
+    {
+        public string Version;
+        public string Url;
+        public string Sha;
+        public string Notes;
+        public readonly List<string> Alts = new List<string>();
+    }
+
+    private static string ExtractJsonString(string json, string name)
+    {
+        var m = Regex.Match(json, "\"" + Regex.Escape(name) + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+        if (!m.Success) return null;
+        return Regex.Replace(m.Groups[1].Value, @"\\(.)", "$1");
+    }
+
+    private static bool IsAllowedUpdateUrl(string url)
+    {
+        Uri u;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out u)) return false;
+        if (string.Equals(u.Scheme, "https", StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (var m in UpdateMirrors)
+            {
+                if (!m.StartsWith("https:", StringComparison.OrdinalIgnoreCase)) continue;
+                if (string.Equals(u.Host, new Uri(m).Host, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+        }
+        return false;
+    }
+
+    // Как у KingVPN: опросить ВСЕ зеркала, взять старшую версию, сохранить запасные ссылки.
+    private static LatestManifest FetchLatestManifest()
+    {
+        var found = new List<LatestManifest>();
+        foreach (var baseUrl in UpdateMirrors)
+        {
+            try
+            {
+                string b = baseUrl.TrimEnd('/');
+                string url = b + "/cdn/swissbox/latest.json?t=" + DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+                string json;
+                var req = (HttpWebRequest)WebRequest.Create(url);
+                req.UserAgent = "SwissBox/" + AppInfo.Version;
+                req.Timeout = 12000;
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                    json = sr.ReadToEnd();
+
+                string ver = ExtractJsonString(json, "version");
+                string link = ExtractJsonString(json, "url");
+                string sha = ExtractJsonString(json, "sha256");
+                string notes = ExtractJsonString(json, "notes");
+                if (string.IsNullOrEmpty(ver) || string.IsNullOrEmpty(link)) continue;
+                ver = ver.TrimStart('v', 'V');
+                if (!Regex.IsMatch(ver, @"^\d{1,5}\.\d{1,5}\.\d{1,5}$")) continue;
+                if (link.StartsWith("/")) link = b + link;
+                if (!IsAllowedUpdateUrl(link)) continue;
+                if (string.IsNullOrEmpty(sha) || !Regex.IsMatch(sha, @"^[a-fA-F0-9]{64}$")) continue;
+                found.Add(new LatestManifest { Version = ver, Url = link, Sha = sha.ToLowerInvariant(), Notes = (notes ?? "").Trim() });
+            }
+            catch { }
+        }
+        if (found.Count == 0) return null;
+        found.Sort((a, b) => CompareVersions(b.Version, a.Version));
+        var best = found[0];
+        for (int i = 1; i < found.Count; i++)
+            if (found[i].Version == best.Version) best.Alts.Add(found[i].Url);
+        return best;
+    }
+
+    private static int CompareVersions(string a, string b)
+    {
         try
         {
-            var r = Array.ConvertAll(remote.Split('.'), s => int.Parse(Regex.Match(s, @"\d+").Value));
-            var l = Array.ConvertAll(local.Split('.'), s => int.Parse(Regex.Match(s, @"\d+").Value));
-            for (int i = 0; i < Math.Max(r.Length, l.Length); i++)
+            var ra = a.Split('.'); var rb = b.Split('.');
+            for (int i = 0; i < Math.Max(ra.Length, rb.Length); i++)
             {
-                int rv = i < r.Length ? r[i] : 0;
-                int lv = i < l.Length ? l[i] : 0;
-                if (rv != lv) return rv > lv;
+                int va = i < ra.Length ? int.Parse(ra[i]) : 0;
+                int vb = i < rb.Length ? int.Parse(rb[i]) : 0;
+                if (va != vb) return va.CompareTo(vb);
             }
-            return false;
+            return 0;
         }
-        catch { return false; }
+        catch { return 0; }
+    }
+
+    private static string Sha256OfFile(string path)
+    {
+        using (var sha = SHA256.Create())
+        using (var fs = File.OpenRead(path))
+        {
+            var hash = sha.ComputeHash(fs);
+            var sb = new StringBuilder(hash.Length * 2);
+            foreach (var x in hash) sb.Append(x.ToString("x2"));
+            return sb.ToString();
+        }
     }
 
     private void DoSelfUpdate()
@@ -3993,11 +4099,48 @@ internal class MainForm : Form
                 string tempExe = Path.Combine(Path.GetTempPath(), "SwissBox_update_" + Guid.NewGuid().ToString("N") + ".exe");
 
                 ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-                using (var wc = new WebClient())
+                var urls = new List<string> { _selfUpdateUrl };
+                urls.AddRange(_selfUpdateAlts);
+                Exception last = null;
+                bool downloaded = false;
+                foreach (var u in urls)
                 {
-                    wc.Headers.Add("User-Agent", "SwissBox");
-                    wc.DownloadFile(_selfUpdateUrl, tempExe);
+                    try
+                    {
+                        using (var wc = new WebClient())
+                        {
+                            wc.Headers.Add("User-Agent", "SwissBox/" + AppInfo.Version);
+                            wc.DownloadFile(u, tempExe);
+                        }
+                        downloaded = true;
+                        break;
+                    }
+                    catch (Exception ex) { last = ex; }
                 }
+                if (!downloaded) throw (last ?? new Exception("нет связи с серверами обновлений"));
+
+                if (!string.IsNullOrEmpty(_selfUpdateSha))
+                {
+                    string got = Sha256OfFile(tempExe);
+                    if (!string.Equals(got, _selfUpdateSha, StringComparison.OrdinalIgnoreCase))
+                    {
+                        try { File.Delete(tempExe); } catch { }
+                        throw new Exception("SHA-256 скачанного файла не совпал с манифестом");
+                    }
+                }
+
+                bool askOk = false;
+                Ui(() =>
+                {
+                    var r = MessageBox.Show(
+                        "Версия " + _selfUpdateVersion + "." + Environment.NewLine +
+                        (string.IsNullOrEmpty(_selfUpdateSha) ? "" : "SHA-256 совпадает." + Environment.NewLine) +
+                        "Издатель файла не подтверждён (код не подписан)." + Environment.NewLine +
+                        "Обновить SwissBox и перезапустить его?",
+                        "SwissBox · Обновление", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                    askOk = r == DialogResult.Yes;
+                });
+                if (!askOk) { try { File.Delete(tempExe); } catch { } Ui(() => { _updateButton.Busy = false; _updateButton.Enabled = true; _updateRow.Subtitle = "Обновление отложено."; }); return; }
 
                 int pid = Process.GetCurrentProcess().Id;
                 string bat = Path.Combine(Path.GetTempPath(), "SwissBox_update_" + Guid.NewGuid().ToString("N") + ".bat");
