@@ -25,7 +25,7 @@ using Microsoft.Win32;
 
 internal static class AppInfo
 {
-    public const string Version = "1.1.0";
+    public const string Version = "1.1.1";
     public const string GithubRepo = "veraxxxo/SwissBox";
 }
 
@@ -1759,6 +1759,7 @@ internal static class Catalog
         { "llmfit", "https://www.llmfit.org/images/llmfit-180x180.png" },
         { "VulkanMemTest", GH + "GpuZelenograd/memtest_vulkan/main/.github/0.5.0.png" },
         { "Prism", GH + "FortoGraphy/prism-download-manager/main/app/src-tauri/icons/128x128@2x.png" },
+        { "Top Island", GH + "Borantiy/TopIsland/main/images/top-island-logo.png" },
         { "DeepSeek", "https://github.com/deepseek-ai.png?size=256" },
         { "Everything", "https://www.voidtools.com/favicon.ico" },
         { "WizTree", "https://cdn.jsdelivr.net/gh/teknowledgist/Chocolatey-packages@2b0f9ae47d47b9b699977be5d6a6c98f0f910180/Icons/wiztree_icon.png" },
@@ -2159,6 +2160,13 @@ internal static class Catalog
                 Action = "portable", FolderId = "prism", LaunchHint = "prism",
                 GithubRepo = "FortoGraphy/prism-download-manager", AssetMatch = "windows-x64-portable", AssetExclude = "linux", IsZip = true,
                 VideoUrl = "https://youtube.com/shorts/-fPk5mmGwVo?si=TVncn_nMBhaN4nDL"
+            },
+            new ToolEntry {
+                Name = "Top Island", Category = "Удобство",
+                Desc = "Динамический островок сверху экрана в стиле iPhone (Dynamic Island): музыка, уведомления и звонки, буфер обмена, заметки с диктовкой, таймер фокуса. Portable, открытый исходник.",
+                Action = "portable", FolderId = "topisland", LaunchHint = "TopIsland",
+                GithubRepo = "Borantiy/TopIsland", AssetMatch = "windows-x64", AssetExclude = "sha256", IsZip = true,
+                VideoUrl = "https://youtube.com/shorts/hd4HzyxV7oo"
             },
             new ToolEntry {
                 Name = "Motrix", Category = "Сеть / Загрузки",
