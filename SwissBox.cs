@@ -37,6 +37,7 @@ internal class ToolEntry
     public string Payload;     // winget package id, или elevated-команда для "script"
     public string LaunchHint;  // кусок имени exe, по которому ищем уже скачанный/поставленный файл
     public bool Cli;           // консольная утилита — открывать через cmd
+    public string CliArgs;     // аргументы для запуска консольной утилиты (по умолчанию --help)
     public bool NoLaunch;      // после установки нечего запускать (рантаймы)
 
     public string PortableUrl;   // прямая стабильная ссылка на exe или zip
@@ -51,6 +52,7 @@ internal class ToolEntry
     public string InstalledHint; // имя exe уже поставленной программы (silentInstall)
     public string StartAppName;  // MSIX-программа: ищем в «Пуске» и запускаем через shell:AppsFolder
     public string IconUrl;       // официальный логотип (png/ico из репозитория проекта)
+    public string VideoUrl;      // ссылка на видеообзор (YouTube и т.п.) — кнопка ▶ в карточке
 }
 
 internal enum ToolState { Checking, NotInstalled, Installed, UpdateAvailable, Script }
@@ -1265,6 +1267,7 @@ internal class ToolRow : RowBase
 {
     public readonly ToolEntry Tool;
     public readonly PillButton Button;
+    public readonly PillButton VideoButton;
     public ToolState State = ToolState.Checking;
     public Image AppIcon;
 
@@ -1277,6 +1280,16 @@ internal class ToolRow : RowBase
         SeparatorInset = TextX;
         Button = new PillButton { Text = "···", BackColor = Theme.GroupBg, Enabled = false };
         Controls.Add(Button);
+        if (!string.IsNullOrEmpty(tool.VideoUrl))
+        {
+            VideoButton = new PillButton { Text = "▶ Видео", BackColor = Theme.GroupBg, MinWidth = 78 };
+            VideoButton.Click += (s, e) =>
+            {
+                try { Process.Start(new ProcessStartInfo { FileName = tool.VideoUrl, UseShellExecute = true }); }
+                catch { }
+            };
+            Controls.Add(VideoButton);
+        }
     }
 
     protected override void OnLayout(LayoutEventArgs e)
@@ -1285,6 +1298,11 @@ internal class ToolRow : RowBase
         if (Button == null) return;
         Button.FitToText();
         Button.Location = new Point(Width - Button.Width - 16, (Height - Button.Height) / 2);
+        if (VideoButton != null)
+        {
+            VideoButton.FitToText();
+            VideoButton.Location = new Point(Button.Left - VideoButton.Width - 8, Button.Top);
+        }
     }
 
     private string Description
@@ -1325,7 +1343,7 @@ internal class ToolRow : RowBase
         }
         else LetterIcon.Draw(g, iconRect, Tool.Name);
 
-        int textRight = Button.Left - 18;
+        int textRight = (VideoButton != null ? VideoButton.Left : Button.Left) - 18;
         int textW = Math.Max(60, textRight - TextX);
 
         string badge;
@@ -1664,6 +1682,7 @@ internal class HeaderBar : ChromePanel
     public string Status = "";
     public readonly IconButton RefreshButton = new IconButton(Glyphs.Refresh);
     public readonly IconButton LogButton = new IconButton(Glyphs.Log);
+    public readonly PillButton VideoFilter = new PillButton { Text = "▶ Видео", MinWidth = 78 };
 
     public HeaderBar()
     {
@@ -1672,8 +1691,10 @@ internal class HeaderBar : ChromePanel
         BackColor = Theme.WindowBg;
         RefreshButton.BackColor = Theme.WindowBg;
         LogButton.BackColor = Theme.WindowBg;
+        VideoFilter.BackColor = Theme.WindowBg;
         Controls.Add(RefreshButton);
         Controls.Add(LogButton);
+        Controls.Add(VideoFilter);
         PassThrough = pt => true;
     }
 
@@ -1682,6 +1703,8 @@ internal class HeaderBar : ChromePanel
         base.OnLayout(e);
         LogButton.Location = new Point(Width - 18 - LogButton.Width, (Height - LogButton.Height) / 2 + 2);
         RefreshButton.Location = new Point(LogButton.Left - 4 - RefreshButton.Width, LogButton.Top);
+        VideoFilter.FitToText();
+        VideoFilter.Location = new Point(RefreshButton.Left - VideoFilter.Width - 12, RefreshButton.Top);
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -1692,7 +1715,7 @@ internal class HeaderBar : ChromePanel
         int titleW = TextRenderer.MeasureText(Title, Theme.HeaderFont, Size.Empty, TextFormatFlags.NoPadding).Width;
         TextRenderer.DrawText(g, Title, Theme.HeaderFont, new Rectangle(28, 2, Math.Max(10, RefreshButton.Left - 40), Height), Theme.TextPrimary, flags);
         int sx = 28 + titleW + 28;
-        int sw = RefreshButton.Left - 14 - sx;
+        int sw = VideoFilter.Left - 14 - sx;
         if (sw > 60 && !string.IsNullOrEmpty(Status))
             TextRenderer.DrawText(g, Status, Theme.CaptionFont, new Rectangle(sx, 3, sw, Height), Theme.TextTertiary, flags | TextFormatFlags.Right);
     }
@@ -1732,6 +1755,9 @@ internal static class Catalog
     private static readonly Dictionary<string, string> IconUrls = new Dictionary<string, string>
     {
         { "Ollama", GH + "ollama/ollama/main/app/assets/app.ico" },
+        { "llmfit", "https://www.llmfit.org/images/llmfit-180x180.png" },
+        { "VulkanMemTest", GH + "GpuZelenograd/memtest_vulkan/main/.github/0.5.0.png" },
+        { "Prism", GH + "FortoGraphy/prism-download-manager/main/app/src-tauri/icons/128x128@2x.png" },
         { "DeepSeek", "https://github.com/deepseek-ai.png?size=256" },
         { "Everything", "https://www.voidtools.com/favicon.ico" },
         { "WizTree", "https://cdn.jsdelivr.net/gh/teknowledgist/Chocolatey-packages@2b0f9ae47d47b9b699977be5d6a6c98f0f910180/Icons/wiztree_icon.png" },
@@ -1850,6 +1876,13 @@ internal static class Catalog
                 Name = "Jan", Category = "ИИ",
                 Desc = "Открытая альтернатива ChatGPT, которая работает офлайн на твоём железе.",
                 Action = "winget", Payload = "Jan.Jan", LaunchHint = "Jan"
+            },
+            new ToolEntry {
+                Name = "llmfit", Category = "ИИ",
+                Desc = "Подбор LLM под твоё железо: видит видеокарту и ОЗУ, считает, какие модели реально пойдут, с оценкой скорости. Portable.",
+                Action = "portable", FolderId = "llmfit", LaunchHint = "llmfit",
+                Cli = true, CliArgs = "--cli",
+                GithubRepo = "AlexsJones/llmfit", AssetMatch = "x86_64-pc-windows-msvc", AssetExclude = "aarch64", IsZip = true
             },
             new ToolEntry {
                 Name = "Stability Matrix", Category = "ИИ",
@@ -2003,6 +2036,12 @@ internal static class Catalog
                 GithubRepo = "Mysticial/y-cruncher", AssetMatch = "y-cruncher", IsZip = true
             },
             new ToolEntry {
+                Name = "VulkanMemTest", Category = "Разгон и тесты",
+                Desc = "Стресс-тест видеопамяти через Vulkan compute (memtest_vulkan): ловит деградацию VRAM, которую FurMark не замечает. Запуск без галок и прав, ошибки видны сразу. Portable.",
+                Action = "portable", FolderId = "vulkan-memtest", LaunchHint = "memtest_vulkan",
+                GithubRepo = "GpuZelenograd/memtest_vulkan", AssetMatch = "memtest_vulkan-v", AssetExclude = "linux", IsZip = false
+            },
+            new ToolEntry {
                 Name = "FurMark 2", Category = "Разгон и тесты",
                 Desc = "Прогрев видеокарты «бубликом» — проверка охлаждения и стабильности разгона GPU.",
                 Action = "winget", Payload = "Geeks3D.FurMark.2", LaunchHint = "FurMark_GUI"
@@ -2112,6 +2151,13 @@ internal static class Catalog
                 Desc = "Консольный многопоточный загрузчик с торрентами. Движок перехвата загрузок SwissBox.",
                 Action = "portable", FolderId = "aria2", LaunchHint = "aria2c", Cli = true,
                 GithubRepo = "aria2/aria2", AssetMatch = "win-64bit", IsZip = true
+            },
+            new ToolEntry {
+                Name = "Prism", Category = "Сеть / Загрузки",
+                Desc = "Открытый менеджер загрузок, замена IDM: до 32 соединений на файл, докачка после обрыва, видео с YouTube (MP4/MP3), торренты, расширение для браузера. Portable.",
+                Action = "portable", FolderId = "prism", LaunchHint = "prism",
+                GithubRepo = "FortoGraphy/prism-download-manager", AssetMatch = "windows-x64-portable", AssetExclude = "linux", IsZip = true,
+                VideoUrl = "https://youtube.com/shorts/-fPk5mmGwVo?si=TVncn_nMBhaN4nDL"
             },
             new ToolEntry {
                 Name = "Motrix", Category = "Сеть / Загрузки",
@@ -2401,6 +2447,7 @@ internal class MainForm : Form
     private Panel _logDrawer;
     private TextBox _logBox;
     private ScrollPage _searchPage;
+    private ScrollPage _videoPage;
     private readonly Timer _searchDebounce = new Timer { Interval = 220 };
     private readonly ToolTip _tips = new ToolTip();
     private int _currentNav;
@@ -2470,6 +2517,7 @@ internal class MainForm : Form
         _header = new HeaderBar();
         _tips.SetToolTip(_header.RefreshButton, "Проверить установленное и обновления");
         _tips.SetToolTip(_header.LogButton, "Журнал");
+        _header.VideoFilter.Click += (s, e) => ToggleVideoFilter();
         _header.RefreshButton.Click += (s, e) =>
         {
             Log("Проверяю установленное и обновления...");
@@ -2848,6 +2896,8 @@ internal class MainForm : Form
             _suppressSearch = false;
         }
         DisposeSearchPage();
+        DisposeVideoPage();
+        _header.VideoFilter.Filled = false;
         for (int i = 0; i < _pages.Count; i++) _pages[i].Visible = i == index;
         for (int i = 0; i < _navItems.Count; i++)
         {
@@ -2868,6 +2918,13 @@ internal class MainForm : Form
         }
 
         DisposeSearchPage();
+        if (_videoPage != null)
+        {
+            DisposeVideoPage();
+            _header.VideoFilter.Filled = false;
+            foreach (var p in _pages) p.Visible = false;
+            if (_pages.Count > 0) _pages[_currentNav].Visible = true;
+        }
         var page = new ScrollPage();
         var matches = new List<ToolEntry>();
         foreach (var t in _tools)
@@ -2924,6 +2981,61 @@ internal class MainForm : Form
         _pagesHost.Controls.Remove(_searchPage);
         _searchPage.Dispose();
         _searchPage = null;
+    }
+
+    // ---------------------------------------------------------------- видеообзоры
+
+    private void OpenVideo(ToolEntry t)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = t.VideoUrl, UseShellExecute = true });
+            Log("Открываю видеообзор " + t.Name + " в браузере.");
+        }
+        catch (Exception ex) { Log("Не открылось видео " + t.Name + ": " + ex.Message); }
+    }
+
+    private void DisposeVideoPage()
+    {
+        if (_videoPage == null) return;
+        foreach (Control c in _videoPage.Controls)
+        {
+            var g = c as GroupPanel;
+            if (g == null) continue;
+            foreach (var r in g.Rows)
+            {
+                var tr = r as ToolRow;
+                if (tr != null) _rows.Remove(tr);
+            }
+        }
+        _pagesHost.Controls.Remove(_videoPage);
+        _videoPage.Dispose();
+        _videoPage = null;
+    }
+
+    private void ToggleVideoFilter()
+    {
+        bool on = _videoPage == null;
+        DisposeSearchPage();
+        DisposeVideoPage();
+        _header.VideoFilter.Filled = on;
+        if (!on)
+        {
+            foreach (var p in _pages) p.Visible = false;
+            if (_pages.Count > 0) _pages[_currentNav].Visible = true;
+            return;
+        }
+
+        var page = new ScrollPage();
+        var group = new GroupPanel();
+        foreach (var t in _tools)
+            if (!string.IsNullOrEmpty(t.VideoUrl)) group.AddRow(CreateRow(t));
+        page.Controls.Add(group);
+        _videoPage = page;
+        _pagesHost.Controls.Add(page);
+        foreach (var p in _pages) p.Visible = false;
+        page.Visible = true;
+        page.BringToFront();
     }
 
     // ---------------------------------------------------------------- статус программ
@@ -3967,7 +4079,7 @@ internal class MainForm : Form
                 Process.Start(new ProcessStartInfo
                 {
                     FileName = "cmd.exe",
-                    Arguments = "/k \"cd /d \"" + dir + "\" && " + Path.GetFileName(path) + " --help\"",
+                    Arguments = "/k \"cd /d \"" + dir + "\" && " + Path.GetFileName(path) + " " + (string.IsNullOrEmpty(tool.CliArgs) ? "--help" : tool.CliArgs) + "\"",
                     UseShellExecute = true,
                     WorkingDirectory = dir
                 });
