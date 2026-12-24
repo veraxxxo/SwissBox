@@ -17,6 +17,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
@@ -24,7 +25,7 @@ using Microsoft.Win32;
 
 internal static class AppInfo
 {
-    public const string Version = "1.0.0";
+    public const string Version = "1.1.3";
     public const string GithubRepo = "veraxxxo/SwissBox";
 }
 
@@ -47,6 +48,7 @@ internal class ToolEntry
     public string ForgeApiBase;  // база API релизов, если не api.github.com
     public string AssetMatch;    // подстрока имени нужного файла релиза
     public string AssetExclude;  // подстрока, при которой файл релиза пропускаем
+    public string AssetExt;      // расширение файла релиза (по умолчанию .zip для IsZip, иначе .exe)
 
     public string SilentArgs;    // флаги тихой установки (silentInstall)
     public string InstalledHint; // имя exe уже поставленной программы (silentInstall)
@@ -1682,7 +1684,6 @@ internal class HeaderBar : ChromePanel
     public string Status = "";
     public readonly IconButton RefreshButton = new IconButton(Glyphs.Refresh);
     public readonly IconButton LogButton = new IconButton(Glyphs.Log);
-    public readonly PillButton VideoFilter = new PillButton { Text = "▶ Видео", MinWidth = 78 };
 
     public HeaderBar()
     {
@@ -1691,10 +1692,8 @@ internal class HeaderBar : ChromePanel
         BackColor = Theme.WindowBg;
         RefreshButton.BackColor = Theme.WindowBg;
         LogButton.BackColor = Theme.WindowBg;
-        VideoFilter.BackColor = Theme.WindowBg;
         Controls.Add(RefreshButton);
         Controls.Add(LogButton);
-        Controls.Add(VideoFilter);
         PassThrough = pt => true;
     }
 
@@ -1703,8 +1702,6 @@ internal class HeaderBar : ChromePanel
         base.OnLayout(e);
         LogButton.Location = new Point(Width - 18 - LogButton.Width, (Height - LogButton.Height) / 2 + 2);
         RefreshButton.Location = new Point(LogButton.Left - 4 - RefreshButton.Width, LogButton.Top);
-        VideoFilter.FitToText();
-        VideoFilter.Location = new Point(RefreshButton.Left - VideoFilter.Width - 12, RefreshButton.Top);
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -1715,7 +1712,7 @@ internal class HeaderBar : ChromePanel
         int titleW = TextRenderer.MeasureText(Title, Theme.HeaderFont, Size.Empty, TextFormatFlags.NoPadding).Width;
         TextRenderer.DrawText(g, Title, Theme.HeaderFont, new Rectangle(28, 2, Math.Max(10, RefreshButton.Left - 40), Height), Theme.TextPrimary, flags);
         int sx = 28 + titleW + 28;
-        int sw = VideoFilter.Left - 14 - sx;
+        int sw = RefreshButton.Left - 14 - sx;
         if (sw > 60 && !string.IsNullOrEmpty(Status))
             TextRenderer.DrawText(g, Status, Theme.CaptionFont, new Rectangle(sx, 3, sw, Height), Theme.TextTertiary, flags | TextFormatFlags.Right);
     }
@@ -1758,6 +1755,7 @@ internal static class Catalog
         { "llmfit", "https://www.llmfit.org/images/llmfit-180x180.png" },
         { "VulkanMemTest", GH + "GpuZelenograd/memtest_vulkan/main/.github/0.5.0.png" },
         { "Prism", GH + "FortoGraphy/prism-download-manager/main/app/src-tauri/icons/128x128@2x.png" },
+        { "Top Island", GH + "Borantiy/TopIsland/main/images/top-island-logo.png" },
         { "DeepSeek", "https://github.com/deepseek-ai.png?size=256" },
         { "Everything", "https://www.voidtools.com/favicon.ico" },
         { "WizTree", "https://cdn.jsdelivr.net/gh/teknowledgist/Chocolatey-packages@2b0f9ae47d47b9b699977be5d6a6c98f0f910180/Icons/wiztree_icon.png" },
@@ -1991,6 +1989,13 @@ internal static class Catalog
             },
 
             new ToolEntry {
+                Name = "Freefall", Category = "ИИ",
+                Desc = "Голосовой агент для экрана (аналог OpenAI Skydive): слышит команду, видит экран и сам кликает/печатает — с любыми моделями (OpenAI, Claude, Gemini, локальные). Windows-версия в предпросмотре.",
+                Action = "silentInstall", FolderId = "freefall", LaunchHint = "freefall", InstalledHint = "freefall",
+                GithubRepo = "walidboulanouar/freefall", AssetMatch = "windows-x64", AssetExclude = "linux", AssetExt = ".msi",
+                SilentArgs = "/qn /norestart"
+            },
+            new ToolEntry {
                 Name = "Cinebench R23", Category = "Разгон и тесты",
                 Desc = "Эталонный бенчмарк процессора от Maxon: очки на одно и все ядра — по ним сравнивают все разгоны.",
                 Action = "winget", Payload = "Maxon.CinebenchR23", LaunchHint = "Cinebench"
@@ -2158,6 +2163,13 @@ internal static class Catalog
                 Action = "portable", FolderId = "prism", LaunchHint = "prism",
                 GithubRepo = "FortoGraphy/prism-download-manager", AssetMatch = "windows-x64-portable", AssetExclude = "linux", IsZip = true,
                 VideoUrl = "https://youtube.com/shorts/-fPk5mmGwVo?si=TVncn_nMBhaN4nDL"
+            },
+            new ToolEntry {
+                Name = "Top Island", Category = "Удобство",
+                Desc = "Динамический островок сверху экрана в стиле iPhone (Dynamic Island): музыка, уведомления и звонки, буфер обмена, заметки с диктовкой, таймер фокуса. Portable, открытый исходник.",
+                Action = "portable", FolderId = "topisland", LaunchHint = "TopIsland",
+                GithubRepo = "Borantiy/TopIsland", AssetMatch = "windows-x64", AssetExclude = "sha256", IsZip = true,
+                VideoUrl = "https://youtube.com/shorts/hd4HzyxV7oo"
             },
             new ToolEntry {
                 Name = "Motrix", Category = "Сеть / Загрузки",
@@ -2447,7 +2459,6 @@ internal class MainForm : Form
     private Panel _logDrawer;
     private TextBox _logBox;
     private ScrollPage _searchPage;
-    private ScrollPage _videoPage;
     private readonly Timer _searchDebounce = new Timer { Interval = 220 };
     private readonly ToolTip _tips = new ToolTip();
     private int _currentNav;
@@ -2461,6 +2472,15 @@ internal class MainForm : Form
     private bool _selfUpdateAvailable;
     private string _selfUpdateUrl;
     private string _selfUpdateVersion;
+    private string _selfUpdateSha;
+    private readonly List<string> _selfUpdateAlts = new List<string>();
+
+    // Схема KingVPN: статический latest.json на зеркалах CDN (не GitHub Releases).
+    private static string[] UpdateMirrors =
+    {
+        "https://veraxo.duckdns.org:4443",
+        "http://sl1m3r.beget.tech/kingvpn",
+    };
 
     private readonly Timer _novaWatchdogTimer = new Timer { Interval = 20000 };
     private bool _novaWatchdogOn;
@@ -2517,7 +2537,6 @@ internal class MainForm : Form
         _header = new HeaderBar();
         _tips.SetToolTip(_header.RefreshButton, "Проверить установленное и обновления");
         _tips.SetToolTip(_header.LogButton, "Журнал");
-        _header.VideoFilter.Click += (s, e) => ToggleVideoFilter();
         _header.RefreshButton.Click += (s, e) =>
         {
             Log("Проверяю установленное и обновления...");
@@ -2896,8 +2915,6 @@ internal class MainForm : Form
             _suppressSearch = false;
         }
         DisposeSearchPage();
-        DisposeVideoPage();
-        _header.VideoFilter.Filled = false;
         for (int i = 0; i < _pages.Count; i++) _pages[i].Visible = i == index;
         for (int i = 0; i < _navItems.Count; i++)
         {
@@ -2918,13 +2935,6 @@ internal class MainForm : Form
         }
 
         DisposeSearchPage();
-        if (_videoPage != null)
-        {
-            DisposeVideoPage();
-            _header.VideoFilter.Filled = false;
-            foreach (var p in _pages) p.Visible = false;
-            if (_pages.Count > 0) _pages[_currentNav].Visible = true;
-        }
         var page = new ScrollPage();
         var matches = new List<ToolEntry>();
         foreach (var t in _tools)
@@ -2995,50 +3005,6 @@ internal class MainForm : Form
         catch (Exception ex) { Log("Не открылось видео " + t.Name + ": " + ex.Message); }
     }
 
-    private void DisposeVideoPage()
-    {
-        if (_videoPage == null) return;
-        foreach (Control c in _videoPage.Controls)
-        {
-            var g = c as GroupPanel;
-            if (g == null) continue;
-            foreach (var r in g.Rows)
-            {
-                var tr = r as ToolRow;
-                if (tr != null) _rows.Remove(tr);
-            }
-        }
-        _pagesHost.Controls.Remove(_videoPage);
-        _videoPage.Dispose();
-        _videoPage = null;
-    }
-
-    private void ToggleVideoFilter()
-    {
-        bool on = _videoPage == null;
-        DisposeSearchPage();
-        DisposeVideoPage();
-        _header.VideoFilter.Filled = on;
-        if (!on)
-        {
-            foreach (var p in _pages) p.Visible = false;
-            if (_pages.Count > 0) _pages[_currentNav].Visible = true;
-            return;
-        }
-
-        var page = new ScrollPage();
-        var group = new GroupPanel();
-        foreach (var t in _tools)
-            if (!string.IsNullOrEmpty(t.VideoUrl)) group.AddRow(CreateRow(t));
-        page.Controls.Add(group);
-        _videoPage = page;
-        _pagesHost.Controls.Add(page);
-        foreach (var p in _pages) p.Visible = false;
-        page.Visible = true;
-        page.BringToFront();
-    }
-
-    // ---------------------------------------------------------------- статус программ
 
     private void Ui(Action a)
     {
@@ -3882,7 +3848,7 @@ internal class MainForm : Form
 
         string want = (tool.AssetMatch ?? "").ToLowerInvariant();
         string skip = (tool.AssetExclude ?? "").ToLowerInvariant();
-        string wantExt = tool.IsZip ? ".zip" : ".exe";
+        string wantExt = !string.IsNullOrEmpty(tool.AssetExt) ? tool.AssetExt.ToLowerInvariant() : (tool.IsZip ? ".zip" : ".exe");
 
         foreach (Match m in Regex.Matches(json, "\"browser_download_url\"\\s*:\\s*\"(?<url>[^\"]+)\""))
         {
@@ -3909,16 +3875,19 @@ internal class MainForm : Form
         }
         System.Threading.ThreadPool.QueueUserWorkItem(delegate
         {
-            string version = null, url = null, error = null;
+            string version = null, url = null, sha = null, notes = null, error = null;
+            var alts = new List<string>();
             try
             {
-                string json = GetReleaseJson("https://api.github.com/repos/" + AppInfo.GithubRepo + "/releases/latest");
-                var tm = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"v?(?<v>[^\"]+)\"");
-                if (tm.Success) version = tm.Groups["v"].Value;
-                foreach (Match m in Regex.Matches(json, "\"browser_download_url\"\\s*:\\s*\"(?<url>[^\"]+)\""))
+                var best = FetchLatestManifest();
+
+                if (best != null)
                 {
-                    string u = m.Groups["url"].Value;
-                    if (u.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) { url = u; break; }
+                    version = best.Version;
+                    url = best.Url;
+                    sha = best.Sha;
+                    notes = best.Notes;
+                    alts.AddRange(best.Alts);
                 }
             }
             catch (Exception ex) { error = FriendlyError(ex); }
@@ -3936,7 +3905,7 @@ internal class MainForm : Form
                 }
                 if (version == null || url == null)
                 {
-                    _updateRow.Subtitle = "Не удалось разобрать ответ GitHub.";
+                    _updateRow.Subtitle = "Серверы обновлений не ответили (или нет файла обновления).";
                     _updateButton.Text = "Проверить";
                     _updateButton.Filled = false;
                     return;
@@ -3946,7 +3915,11 @@ internal class MainForm : Form
                     _selfUpdateAvailable = true;
                     _selfUpdateUrl = url;
                     _selfUpdateVersion = version;
-                    _updateRow.Subtitle = "Доступна версия " + version + " (у тебя " + AppInfo.Version + ").";
+                    _selfUpdateSha = sha;
+                    _selfUpdateAlts.Clear();
+                    _selfUpdateAlts.AddRange(alts);
+                    _updateRow.Subtitle = "Доступна версия " + version + " (у тебя " + AppInfo.Version + ")." +
+                        (string.IsNullOrEmpty(notes) ? "" : " " + notes);
                     _updateButton.Text = "Обновить";
                     _updateButton.Filled = true;
                 }
@@ -3964,19 +3937,107 @@ internal class MainForm : Form
 
     private static bool IsNewerVersion(string remote, string local)
     {
+        try { return CompareVersions(remote, local) > 0; }
+        catch { return false; }
+    }
+
+    private class LatestManifest
+    {
+        public string Version;
+        public string Url;
+        public string Sha;
+        public string Notes;
+        public readonly List<string> Alts = new List<string>();
+    }
+
+    private static string ExtractJsonString(string json, string name)
+    {
+        var m = Regex.Match(json, "\"" + Regex.Escape(name) + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+        if (!m.Success) return null;
+        return Regex.Replace(m.Groups[1].Value, @"\\(.)", "$1");
+    }
+
+    private static bool IsAllowedUpdateUrl(string url)
+    {
+        Uri u;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out u)) return false;
+        foreach (var m in UpdateMirrors)
+        {
+            Uri mb;
+            if (!Uri.TryCreate(m, UriKind.Absolute, out mb)) continue;
+            if (!string.Equals(u.Scheme, mb.Scheme, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!string.Equals(u.Host, mb.Host, StringComparison.OrdinalIgnoreCase)) continue;
+            if (u.Port != mb.Port) continue;
+            return true;
+        }
+        return false;
+    }
+
+    // Как у KingVPN: опросить ВСЕ зеркала, взять старшую версию, сохранить запасные ссылки.
+    private static LatestManifest FetchLatestManifest()
+    {
+        var found = new List<LatestManifest>();
+        foreach (var baseUrl in UpdateMirrors)
+        {
+            try
+            {
+                string b = baseUrl.TrimEnd('/');
+                string url = b + "/cdn/swissbox/latest.json?t=" + DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+                string json;
+                var req = (HttpWebRequest)WebRequest.Create(url);
+                req.UserAgent = "SwissBox/" + AppInfo.Version;
+                req.Timeout = 12000;
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                    json = sr.ReadToEnd();        string ver = ExtractJsonString(json, "version");
+                string link = ExtractJsonString(json, "url");
+                string sha = ExtractJsonString(json, "sha256");
+                string notes = ExtractJsonString(json, "notes");
+                if (string.IsNullOrEmpty(ver) || string.IsNullOrEmpty(link)) continue;
+                ver = ver.TrimStart('v', 'V');
+                if (!Regex.IsMatch(ver, @"^\d{1,5}\.\d{1,5}\.\d{1,5}$")) continue;
+                if (link.StartsWith("/")) link = b + link;
+                if (!IsAllowedUpdateUrl(link)) continue;
+                if (string.IsNullOrEmpty(sha) || !Regex.IsMatch(sha, @"^[a-fA-F0-9]{64}$")) continue;
+                found.Add(new LatestManifest { Version = ver, Url = link, Sha = sha.ToLowerInvariant(), Notes = (notes ?? "").Trim() });
+            }
+            catch { }
+        }
+        if (found.Count == 0) return null;
+        found.Sort((a, b) => CompareVersions(b.Version, a.Version));
+        var best = found[0];
+        for (int i = 1; i < found.Count; i++)
+            if (found[i].Version == best.Version) best.Alts.Add(found[i].Url);
+        return best;
+    }
+
+    private static int CompareVersions(string a, string b)
+    {
         try
         {
-            var r = Array.ConvertAll(remote.Split('.'), s => int.Parse(Regex.Match(s, @"\d+").Value));
-            var l = Array.ConvertAll(local.Split('.'), s => int.Parse(Regex.Match(s, @"\d+").Value));
-            for (int i = 0; i < Math.Max(r.Length, l.Length); i++)
+            var ra = a.Split('.'); var rb = b.Split('.');
+            for (int i = 0; i < Math.Max(ra.Length, rb.Length); i++)
             {
-                int rv = i < r.Length ? r[i] : 0;
-                int lv = i < l.Length ? l[i] : 0;
-                if (rv != lv) return rv > lv;
+                int va = i < ra.Length ? int.Parse(ra[i]) : 0;
+                int vb = i < rb.Length ? int.Parse(rb[i]) : 0;
+                if (va != vb) return va.CompareTo(vb);
             }
-            return false;
+            return 0;
         }
-        catch { return false; }
+        catch { return 0; }
+    }
+
+    private static string Sha256OfFile(string path)
+    {
+        using (var sha = SHA256.Create())
+        using (var fs = File.OpenRead(path))
+        {
+            var hash = sha.ComputeHash(fs);
+            var sb = new StringBuilder(hash.Length * 2);
+            foreach (var x in hash) sb.Append(x.ToString("x2"));
+            return sb.ToString();
+        }
     }
 
     private void DoSelfUpdate()
@@ -3988,16 +4049,52 @@ internal class MainForm : Form
         System.Threading.ThreadPool.QueueUserWorkItem(delegate
         {
             try
-            {
-                string currentExe = Process.GetCurrentProcess().MainModule.FileName;
+            {                string currentExe = Process.GetCurrentProcess().MainModule.FileName;
                 string tempExe = Path.Combine(Path.GetTempPath(), "SwissBox_update_" + Guid.NewGuid().ToString("N") + ".exe");
 
                 ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-                using (var wc = new WebClient())
+                var urls = new List<string> { _selfUpdateUrl };
+                urls.AddRange(_selfUpdateAlts);
+                Exception last = null;
+                bool downloaded = false;
+                foreach (var u in urls)
                 {
-                    wc.Headers.Add("User-Agent", "SwissBox");
-                    wc.DownloadFile(_selfUpdateUrl, tempExe);
+                    try
+                    {
+                        using (var wc = new WebClient())
+                        {
+                            wc.Headers.Add("User-Agent", "SwissBox/" + AppInfo.Version);
+                            wc.DownloadFile(u, tempExe);
+                        }
+                        downloaded = true;
+                        break;
+                    }
+                    catch (Exception ex) { last = ex; }
                 }
+                if (!downloaded) throw (last ?? new Exception("нет связи с серверами обновлений"));
+
+                if (!string.IsNullOrEmpty(_selfUpdateSha))
+                {
+                    string got = Sha256OfFile(tempExe);
+                    if (!string.Equals(got, _selfUpdateSha, StringComparison.OrdinalIgnoreCase))
+                    {
+                        try { File.Delete(tempExe); } catch { }
+                        throw new Exception("SHA-256 скачанного файла не совпал с манифестом");
+                    }
+                }
+
+                bool askOk = false;
+                Ui(() =>
+                {
+                    var r = MessageBox.Show(
+                        "Версия " + _selfUpdateVersion + "." + Environment.NewLine +
+                        (string.IsNullOrEmpty(_selfUpdateSha) ? "" : "SHA-256 совпадает." + Environment.NewLine) +
+                        "Издатель файла не подтверждён (код не подписан)." + Environment.NewLine +
+                        "Обновить SwissBox и перезапустить его?",
+                        "SwissBox · Обновление", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                    askOk = r == DialogResult.Yes;
+                });
+                if (!askOk) { try { File.Delete(tempExe); } catch { } Ui(() => { _updateButton.Busy = false; _updateButton.Enabled = true; _updateRow.Subtitle = "Обновление отложено."; }); return; }
 
                 int pid = Process.GetCurrentProcess().Id;
                 string bat = Path.Combine(Path.GetTempPath(), "SwissBox_update_" + Guid.NewGuid().ToString("N") + ".bat");
