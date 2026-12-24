@@ -25,7 +25,7 @@ using Microsoft.Win32;
 
 internal static class AppInfo
 {
-    public const string Version = "1.1.3";
+    public const string Version = "1.1.4";
     public const string GithubRepo = "veraxxxo/SwissBox";
 }
 
@@ -1756,6 +1756,7 @@ internal static class Catalog
         { "VulkanMemTest", GH + "GpuZelenograd/memtest_vulkan/main/.github/0.5.0.png" },
         { "Prism", GH + "FortoGraphy/prism-download-manager/main/app/src-tauri/icons/128x128@2x.png" },
         { "Top Island", GH + "Borantiy/TopIsland/main/images/top-island-logo.png" },
+        { "Stuttometer", GH + "xdr0p/stuttometer/main/src/gui/app_icon.ico" },
         { "DeepSeek", "https://github.com/deepseek-ai.png?size=256" },
         { "Everything", "https://www.voidtools.com/favicon.ico" },
         { "WizTree", "https://cdn.jsdelivr.net/gh/teknowledgist/Chocolatey-packages@2b0f9ae47d47b9b699977be5d6a6c98f0f910180/Icons/wiztree_icon.png" },
@@ -2066,6 +2067,12 @@ internal static class Catalog
                 Name = "WinUtil", Category = "Твики / Debloat",
                 Desc = "Твики, чистка и пакетная установка программ от Chris Titus Tech. Всё выбирается в его окне, нужны права администратора.",
                 Action = "script", Payload = "irm https://christitus.com/win | iex"
+            },
+            new ToolEntry {
+                Name = "Stuttometer", Category = "Диагностика",
+                Desc = "Ловит причины статтеров и микрофризов в играх в реальном времени: фоново пишет события Windows (ETW) и по каждому провалу кадров показывает вероятную причину (драйверы, шейдеры, память, планировщик). Требует права администратора.",
+                Action = "portable", FolderId = "stuttometer", LaunchHint = "stuttometer_gui",
+                GithubRepo = "xdr0p/stuttometer", AssetMatch = "windows-x64", AssetExclude = "linux", IsZip = true
             },
             new ToolEntry {
                 Name = "CPU-Z", Category = "Диагностика",
